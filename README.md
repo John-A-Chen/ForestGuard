@@ -1,5 +1,9 @@
 # ForestGuard Simulation Bringup (Sanitized Public Version)
 
+![ForestGuard Husky](docs/media/husky.png)
+
+**[How it works](docs/how-it-works.md)** · **[Behaviour, with video](docs/behaviour.md)**
+
 ForestGuard is a ROS 2 Humble-based simulation stack for a Husky-style UGV in a forest environment.
 
 Everything (Ignition world, Nav2, SLAM, localisation, UI, joystick, autonomy) is brought up from a **single launch file**. You should almost never need extra terminals.
