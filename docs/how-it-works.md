@@ -23,7 +23,7 @@ Tree positions come from Poisson-disk sampling (`scripts/poisson_trees.py`) and 
 terrain mesh. The world has 75 healthy and 15 dead trees.
 
 ## Behaviour
-See [behaviour.md](behaviour.md).
+See [behaviour.md](behaviour.md) and [pseudocode.md](pseudocode.md).
 
 ## Known problems (from reading the code, December 2026)
 - `camera_tree_mapper` defaults to a 69 degree lens, but the cameras are 120 degrees, and the launch
