@@ -1,271 +1,84 @@
-# ForestGuard Simulation Bringup (Sanitized Public Version)
+# ForestGuard
+
+A simulated Husky robot that drives through a forest, maps it, and finds the trees. It was a team project for a robotics subject at UTS, using ROS 2 Humble and Ignition Gazebo.
 
 ![ForestGuard Husky](docs/media/husky.png)
 
-**[How it works](docs/how-it-works.md)** · **[Behaviour, with video](docs/behaviour.md)**
+**[How it works](docs/how-it-works.md)** · **[Behaviour, with video](docs/behaviour.md)** · **[Pseudocode](docs/pseudocode.md)** · **[My write-up](https://john-a-chen.github.io/projects/forestguard.html)**
 
-ForestGuard is a ROS 2 Humble-based simulation stack for a Husky-style UGV in a forest environment.
+## What you can run
 
-Everything (Ignition world, Nav2, SLAM, localisation, UI, joystick, autonomy) is brought up from a **single launch file**. You should almost never need extra terminals.
+**The full robot demo does not run from this repository.** The code that is marked in the subject has been replaced with pseudocode, so there is no launch file here. You can still open the forest and make your own.
 
-## Sanitized Repository Notice
+### Open the forest
 
-This repository is a sanitized/public release for university subject protection.
-Assessable implementation source has been removed from `src/` and replaced with pseudocode placeholders where applicable.
-
-## This Document Explains
-
-- how to build and launch the demo
-- how to use the UI
-- how the forest world + trees were generated
-- what to check if something breaks
-
-## Quick Start: Build, Source, Run (Single Terminal)
-
-Open a terminal and run:
+You need Ignition Gazebo Fortress.
 
 ```bash
-cd ~/git/RS1/ForestGuard
+git clone https://github.com/John-A-Chen/ForestGuard.git
+cd ForestGuard
+export IGN_GAZEBO_RESOURCE_PATH=$PWD/src/forestguard_sim/models
+ign gazebo src/forestguard_sim/worlds/forest_trees.sdf
+```
 
-# 1. Build
+This shows the terrain and trees, without the robot.
+
+### Make your own forest
+
+The trees are not placed by hand. One script scatters them with even spacing, and another drops each one onto the ground.
+
+```bash
+pip install numpy scipy trimesh shapely rtree pycollada
+python3 scripts/poisson_trees.py --n-good 25 --n-bad 3 --min-sep 3 --seed 1 --format csv > trees.csv
+python3 scripts/daeheightmap.py --mesh src/forestguard_sim/models/forest_env/meshes/Environment1.dae --csv trees.csv > trees.sdf.inc
+```
+
+Paste the result into a copy of `forest_trees.sdf`, in place of the existing trees. Check the heights first: a tree that lands on top of a tall part of the mesh gets a height far above the others.
+
+## Where things are
+
+```text
+docs/                         how it works, behaviour and pseudocode
+scripts/                      tree placement
+src/forestguard_sim/          world, robot model, maps and settings
+src/forestguard_perception/   finding trees (pseudocode)
+src/forestguard_behaviour/    mission (pseudocode)
+src/forestguard_controller/   driving (pseudocode)
+src/forestguard_localisation/ position (pseudocode)
+src/forestguard_ui/           operator screen (pseudocode)
+```
+
+Settings for navigation, mapping, position and the mission are in `src/forestguard_sim/config/`.
+
+## If you have the full version
+
+These steps are for the team, with the private source in place.
+
+```bash
 source /opt/ros/humble/setup.bash
 colcon build --symlink-install
-
-# 2. Source the workspace
 source install/setup.bash
-
-# 3. Launch full demo (sim + UI + SLAM + Nav2 + autonomy hooks)
-ros2 launch forestguard_sim forestguardmission.launch.py \
-  rviz:=true ui:=true teleop:=true nav2:=true autonomy:=true
+ros2 launch forestguard_sim forestguardmission.launch.py rviz:=true ui:=true teleop:=true nav2:=true autonomy:=true
 ```
 
-What you should see:
-
-- **Ignition/Gazebo**: forest world with Husky
-- **RViz**: map, LiDAR scan, TF, costmaps, tree markers
-- **ForestGuard UI**: camera feed, LiDAR map, HSV tab, battery + joystick + mission controls
-
-You do not need to run any extra `ros2 launch` or `ros2 run` commands for the normal workflow.
-`forestguardmission.launch.py` already starts:
-
-- Ignition sim
-- `robot_state_publisher` + EKF
-- `ros_gz_bridge`
-- SLAM toolbox + Nav2
-- joystick / teleop stack
-- battery sim
-- ForestGuard UI
-- autonomy behaviour node
-
-## Using The UI
-
-Once the UI window appears:
-
-### Teleop (Manual Driving)
-
-- Plug in an Xbox-style controller (should show up as `/dev/input/js0`).
-- Hold **RB** (right bumper) and the teleop indicator in the UI turns green.
-- While RB is held, use the left stick to drive around the forest.
-- Use D-pad up/down to change speed. The UI shows the current speed scale.
-
-### Camera Views And HSV Mode
-
-- Press **A** to cycle the active camera view between:
-  - `front`
-  - `rear`
-  - `left`
-  - `right`
-- The selected view is shown in the camera panel in the UI.
-- Press **Y** to toggle HSV mode on/off for the currently selected camera:
-  - HSV off: normal RGB camera feed.
-  - HSV on: HSV tuning view, with colours remapped for debugging and HSV sliders active for canopy threshold tuning.
-
-There can be a small delay when switching views or toggling HSV mode.
-
-### Mission / Autonomy
-
-- SLAM + Nav2 are already running in the background.
-- Use **Start mission** (or equivalent mission button in the UI) to hand control to autonomy.
-- The autonomy node will:
-  - wait for localisation to converge
-  - use LiDAR tree detections and Nav2
-  - execute the survey mission defined in `autonomy_params.yaml`
-- At any time, teleop can take priority by holding RB (via command mux priority).
-
-### Battery / Status
-
-- The UI shows an estimated battery state of charge.
-- Driving fast (high linear/angular speeds) drains it more quickly.
-- This is simulated only, for UX and testing.
-
-You can run almost the entire demo just by:
-
-- running the single launch command
-- using the UI + controller
-
-## World And Tree Generation Workflow
-
-The forest world you see (`forest_trees.sdf`) is not hand-placed tree by tree. It is generated from:
-
-- a terrain mesh (DAE) with hills/ground
-- a set of `(x, y)` tree positions, often generated by a Poisson disk sampler for spacing
-- Python scripts in `scripts/` that:
-  - snap tree positions onto terrain height
-  - write an SDF world file with tree models at those coordinates
-
-Key scripts (in `ForestGuard/scripts`):
-
-- `mesh_height_to_sdf.py`
-  - takes a terrain mesh and tree `(x, y)` positions
-  - casts rays down to find correct `z`
-  - writes an SDF with trees at that terrain height
-- `daeheightmap.py`
-  - utilities for DAE terrain and height sampling
-  - used in early world-building pipeline work
-
-### Typical Workflow To Make Your Own Forest Variant
-
-1. Generate tree XY points
-- Use existing CSV points, or generate your own Poisson-disk set (Python, MATLAB, etc.).
-- Make sure coordinates match the terrain mesh frame (usually metres, same plane as robot).
-
-2. Snap trees to terrain and build a new SDF
-- Run `mesh_height_to_sdf.py` with your terrain mesh and tree CSV.
-- Example (arguments may differ; check `--help`):
-
-```bash
-cd ~/git/RS1/ForestGuard
-python3 scripts/mesh_height_to_sdf.py --help
-# then something like:
-# python3 scripts/mesh_height_to_sdf.py \
-#   --mesh forestguard_sim/worlds/forest_env.dae \
-#   --trees data/trees_poisson.csv \
-#   --output forestguard_sim/worlds/forest_trees_custom.sdf
-```
-
-3. Point the launch file at your new world (optional)
-- In `forestguard_sim/launch/forestguardmission.launch.py`, there is a line like:
-
-```python
-world_path = os.path.join(pkg_path, 'worlds', 'forest_trees.sdf')
-```
-
-- Change `'forest_trees.sdf'` to your new file (e.g. `'forest_trees_custom.sdf'`) or overwrite the existing world file.
-
-4. Rebuild and run
-
-```bash
-cd ~/git/RS1/ForestGuard
-colcon build --symlink-install
-source install/setup.bash
-ros2 launch forestguard_sim forestguardmission.launch.py \
-  rviz:=true ui:=true teleop:=true nav2:=true autonomy:=true
-```
-
-You should now see your new tree layout in both Ignition and RViz (LiDAR tree markers, coloured trunks, etc.).
-
-## Optional Shortcuts (`.bashrc` And Helper Script)
-
-If you use this stack often, you can make it feel like an installed app.
-
-Put this at the end of `~/.bashrc`:
-
-```bash
-# ROS 2 Humble
-if [ -f /opt/ros/humble/setup.bash ]; then
-  source /opt/ros/humble/setup.bash
-fi
-
-# ForestGuard workspace
-if [ -f "$HOME/git/RS1/install/setup.bash" ]; then
-  source "$HOME/git/RS1/install/setup.bash"
-fi
-
-# Ignition / Gazebo resources
-export IGN_GAZEBO_RESOURCE_PATH="$IGN_GAZEBO_RESOURCE_PATH:$HOME/git/RS1/src/ForestGuard/forestguard_sim/worlds"
-export GZ_SIM_RESOURCE_PATH="$GZ_SIM_RESOURCE_PATH:$HOME/git/RS1/src/ForestGuard/forestguard_sim/worlds"
-
-# User scripts
-export PATH="$HOME/bin:$PATH"
-```
-
-## If Something Breaks (Dependencies And Fixes)
-
-Most lab machines and dev environments for 41068 should already have the right stack.
-If errors occur, check these first.
-
-### `colcon build` fails with missing packages
-
-```bash
-sudo apt update
-
-sudo apt install \
-  python3-colcon-common-extensions python3-rosdep python3-vcstool \
-  ros-humble-nav2-bringup ros-humble-xacro ros-humble-joy ros-humble-teleop-twist-joy \
-  ros-humble-robot-state-publisher ros-humble-robot-localization \
-  ros-humble-ros-gz-bridge ros-humble-ros-gz-sim \
-  ros-humble-rviz2
-```
-
-### Python import errors
-
-```bash
-pip install numpy opencv-python shapely matplotlib pyyaml trimesh PySide6
-```
-
-### Gazebo cannot find world/models
-
-Set resource paths (via `~/.bashrc` or before launching):
-
-```bash
-export IGN_GAZEBO_RESOURCE_PATH=$IGN_GAZEBO_RESOURCE_PATH:$HOME/git/RS1/src/ForestGuard/forestguard_sim/worlds
-export GZ_SIM_RESOURCE_PATH=$GZ_SIM_RESOURCE_PATH:$HOME/git/RS1/src/ForestGuard/forestguard_sim/worlds
-```
-
-### Joystick does nothing
-
-- Check device exists:
-
-```bash
-ls /dev/input/js*
-```
-
-- Ensure controller appears as `/dev/input/js0`. If not, adjust `joy_node` parameters or disconnect other gamepads.
-
-### Time / TF issues (RViz flashing, "Detected jump back in time")
-
-- Confirm you do not have multiple Gazebo/Ignition instances running.
-- Close old sims and rerun `forestguardmission.launch.py`.
-
-### Rendering / Ogre / Qt issues
-
-If Ignition reports GL context or Qt platform issues, try:
-
-```bash
-export QT_QPA_PLATFORM=xcb
-```
-
-Then relaunch the sim.
-
-## Where To Tune Parameters
-
-Parameter files live mostly under:
-
-- `forestguard_sim/config`
-- `forestguard_behaviour/config`
-- `forestguard_localisation/config`
-- perception configs in `forestguard_perception`
-
-Key files:
-
-- `nav2_params.yaml`: Nav2 + costmap settings
-- `slam_params.yaml`: SLAM toolbox configuration
-- `robot_localization.yaml`: EKF localisation
-- `autonomy_params.yaml`: mission logic (what autonomy does after Start mission)
-- perception node parameters in `forestguard_perception`
-
-These are the main knobs to tweak if you want to change how the robot drives, plans, or detects trees.
+That one command starts the simulator, mapping, navigation, controller and operator screen.
+
+| Control | What it does |
+| --- | --- |
+| Hold RB and use the left stick | Drive by hand. This always overrides the mission |
+| D-pad up and down | Change speed |
+| A | Next camera |
+| Y | Colour tuning view |
+| Start mission, on screen | Let the robot drive itself |
+
+| Problem | Try |
+| --- | --- |
+| Missing packages | `rosdep install --from-paths src --ignore-src -r -y` |
+| World or models not found | Set `IGN_GAZEBO_RESOURCE_PATH` as above |
+| Controller does nothing | Check it shows up with `ls /dev/input/js*` |
+| "Detected jump back in time" | Close any other running simulator |
+| Window or graphics errors | `export QT_QPA_PLATFORM=xcb` |
 
 ## License
 
-See [LICENSE](LICENSE) for the restrictive educational-use terms that apply to this sanitized release.
+See [LICENSE](LICENSE) for the educational-use terms.

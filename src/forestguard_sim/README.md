@@ -1,3 +1,5 @@
+> These steps need the full private source. The launch file is not in this public version. See the [main README](../../README.md) for what you can run.
+
 # forestguard_sim
 
   Bringup for *forestguard_sim*. Launches a Husky robot in a custom simulation world with trees and grass. We use **ROS2 Humble** and **Ignition Gazebo Fortress**.
